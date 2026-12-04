@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>招投标交标前废标排雷工具（纯本地离线运算 · 报价不上传）</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --surface: #111a2e;
+    --surface-2: #17233d;
+    --border: #263554;
+    --text: #eef2ff;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 28px 18px 64px; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(16, 185, 129, 0.14);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+  h1 { font-size: 28px; line-height: 1.25; margin: 12px 0 8px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 22px; max-width: 780px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 9px 15px;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.sm { padding: 5px 10px; font-size: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 18px;
+  }
+  .card h2 { font-size: 17px; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  label.field { display: block; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  input[type="text"], input[type="number"], textarea {
+    width: 100%;
+    margin-top: 5px;
+    background: #0c1426;
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  textarea { min-height: 112px; resize: vertical; }
+  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.07); text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  td input { margin-top: 0; padding: 6px 8px; font-size: 13px; }
+  .check-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px 16px; }
+  .check-item {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    padding: 8px 10px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .check-item input { margin-top: 3px; accent-color: var(--accent); }
+  .summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+  .risk-badge { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+  .risk-fatal { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+  .risk-warn { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+  .risk-pass { background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+  .finding {
+    border-left: 4px solid var(--border);
+    background: rgba(255,255,255,0.025);
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-bottom: 10px;
+  }
+  .finding.fatal { border-left-color: var(--bad); }
+  .finding.warn { border-left-color: var(--warn); }
+  .finding.pass { border-left-color: var(--ok); }
+  .finding-head { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .finding-tag { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: rgba(255,255,255,0.07); }
+  .finding-detail { font-size: 13px; color: #cbd5e1; }
+  .finding-fix { font-size: 13px; color: #93c5fd; margin-top: 4px; }
+  .cta-box {
+    background: linear-gradient(135deg, #162447, #111a2e);
+    border: 1px solid #355091;
+    border-radius: 14px;
+    padding: 20px;
+    margin-top: 22px;
+  }
+  .cta-box a.btn {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 10px 18px;
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    border-radius: 9px;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .muted { color: var(--muted); font-size: 13px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="badge">纯浏览器本地运算 · 零网络上传 · 报价与标书正文绝不出本机</span>
+  <h1>招投标交标前废标排雷工具（60 秒硬核验）</h1>
+  <p class="sub">
+    聚焦中国招投标最常见、最致命的三类形式与实质废标雷区：<strong>报价算术与人民币大写一致性</strong>、<strong>★/▲一票否决与模板占位符/旧项目残留</strong>、<strong>保证金与签章密封物理清单</strong>。所有校验完全在您的浏览器内存中完成，不发送任何数据到外部服务器。
+  </p>
+
+  <div class="toolbar">
+    <button class="primary" id="btn-run">立即执行废标排雷核验</button>
+    <button id="btn-sample">载入示例雷区数据（含典型废标坑）</button>
+    <button id="btn-clear">清空全部输入</button>
+    <button id="btn-copy">复制排雷核验结果文本</button>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>1. 报价算术、人民币大写与最高限价核验</span>
+      <button class="sm" id="btn-add-row">+ 新增报价行</button>
+    </h2>
+    <table id="items-table">
+      <thead>
+        <tr>
+          <th style="width:32%">分项名称</th>
+          <th style="width:16%">数量</th>
+          <th style="width:20%">含税单价（元）</th>
+          <th style="width:22%">填写小计（元）</th>
+          <th style="width:10%">操作</th>
+        </tr>
+      </thead>
+      <tbody id="items-body"></tbody>
+    </table>
+    <div class="grid-3" style="margin-top:14px;">
+      <label class="field">
+        投标总报价（小写，元）
+        <input type="text" id="total-lower" placeholder="例如：128500.50" />
+      </label>
+      <label class="field">
+        投标总报价（大写） <button type="button" class="sm" id="btn-gen-upper" style="margin-left:6px;">按小写生成标准大写</button>
+        <input type="text" id="total-upper" placeholder="例如：壹拾贰万捌仟伍佰元伍角整" />
+      </label>
+      <label class="field">
+        最高投标限价 / 控制价（元，选填）
+        <input type="text" id="max-limit" placeholder="例如：150000" />
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 实质性条款（★/▲）、占位符与旧项目残留扫描</h2>
+    <div class="grid-2">
+      <label class="field">
+        当前项目编号（用于排查错贴历史编号）
+        <input type="text" id="project-code" placeholder="例如：ZFCG-2026-089" />
+      </label>
+      <label class="field">
+        需排查的前序项目 / 历史客户残留词（逗号分隔，选填）
+        <input type="text" id="prior-keywords" placeholder="例如：旧项目A, 某前客户公司" />
+      </label>
+    </div>
+    <div class="grid-2">
+      <label class="field">
+        招标文件关键要求 / ★ 与废标条款原文
+        <textarea id="tender-text" placeholder="粘贴含 ★、▲、必须、应当、废标、无效投标 的关键条款，每条一行"></textarea>
+      </label>
+      <label class="field">
+        投标文件对应响应正文 / 商务技术偏离表内容
+        <textarea id="bid-text" placeholder="粘贴投标文件偏离表或关键响应段落，本地检测锚点缺失、XXX占位符、负偏离词与旧项目残留"></textarea>
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>3. 交标前 10 项签章、保证金与电子标一票否决核对</span>
+      <span class="muted" id="checklist-progress">已确认 0 / 10 项</span>
+    </h2>
+    <div class="check-list" id="checklist-box"></div>
+  </div>
+
+  <div class="card" id="result-card">
+    <h2>4. 排雷核验结论</h2>
+    <div class="summary-bar">
+      <div>
+        <div class="muted">综合判定</div>
+        <div style="margin-top:4px;"><span class="risk-badge risk-warn" id="risk-badge">等待核验</span></div>
+      </div>
+      <div class="mono" id="risk-counts">高危废标项：0 | 风险提示：0 | 已通过：0</div>
+    </div>
+    <div id="findings-list">
+      <p class="muted">填写上方信息或点击“载入示例雷区数据”，再点击“立即执行废标排雷核验”。</p>
+    </div>
+  </div>
+
+  <div class="cta-box">
+    <h2 style="margin:0 0 6px;font-size:17px;">需要针对整本百页标书的离线批量交叉排雷方案？</h2>
+    <p class="muted" style="margin:0;">
+      若贵司经常处理上百页 Word/PDF 投标文件，需要自动抽取全文目录、核对多表交叉数字一致、或部署<strong>企业内网纯离线本地版排雷脚本与行业规则库</strong>（源码交付、数据绝不出局域网），欢迎邮件联系沟通需求与样本验证。
+    </p>
+    <a class="btn" href="mailto:klintworthbowthorpe@gmail.com?subject=%E5%92%A8%E8%AF%A2%E6%8B%9B%E6%8A%95%E6%A0%87%E7%A6%BB%E7%BA%BF%E5%BA%9F%E6%A0%87%E6%8E%92%E9%9B%B7%E5%B7%A5%E5%85%B7%E5%AE%9A%E5%88%B6">邮件联系沟通离线定制方案</a>
+  </div>
+</div>
+
+<script>
+(function () {
+  const DIGITS = "零壹贰叁肆伍陆柒捌玖";
+  const RADICES = ["", "拾", "佰", "仟"];
+  const BIG_UNITS = ["", "万", "亿", "兆"];
+
+  const CHECKLIST_ITEMS = [
+    "投标保证金已从企业基本户转出，且备注项目编号/分包号并确认在截标前到账",
+    "法定代表人授权委托书有效期覆盖开标日，已附法人及被授权人身份证正反面与签章",
+    "开标一览表与分项报价表仅存在唯一有效报价（无选择性或相互矛盾报价）",
+    "电子标已完成 CA 锁签章加密并取得交易平台上传成功回执（纸质标含骑缝章与密封签章）",
+    "近 3–6 个月依法缴纳税收、社保缴费凭证及无重大违法记录书面声明齐全",
+    "财务审计报告或银行资信证明所属年度符合招标文件要求",
+    "已排查不存在单位负责人为同一人或存在直接控股、管理关系企业同标段参投",
+    "营业执照、行业资质及安全生产许可证等核心证照均在有效期内",
+    "投标有效期及工期/交货期承诺不少于招标文件规定日历天数",
+    "导出 PDF / 打印件逐页复查无空白页、错页、签章遮挡或模糊不清"
+  ];
+
+  const PLACEHOLDERS = [
+    /X{3,}/g, /x{3,}/g, /待填写?/g, /待补[充齐]?/g,
+    /[\[【]\s*(?:请填写|填写|公司名称|项目名称|日期|金额)\s*[\]】]/g,
+    /\bTODO\b/g, /202[Xx]/g, /_{4,}/g, /[（(]\s*模板\s*[）)]/g
+  ];
+
+  const NEGATIVE_WORDS = [
+    "无法提供", "暂缺", "暂无法", "不响应", "负偏离", "不能满足", "拟后续办理", "待定", "视情况而定"
+  ];
+
+  function parseCents(raw) {
+    if (raw === null || raw === undefined) return null;
+    const s = String(raw).trim().replace(/[,，￥¥\s]/g, "");
+    if (!s || !/^-?\d+(?:\.\d+)?$/.test(s)) return null;
+    const neg = s.startsWith("-");
+    const body = neg ? s.slice(1) : s;
+    const parts = body.split(".");
+    const yuan = BigInt(parts[0] || "0");
+    const decRaw = (parts[1] || "") + "000";
+    const two = Number(decRaw.slice(0, 2));
+    const third = Number(decRaw[2] || "0");
+    let cents = yuan * 100n + BigInt(two + (third >= 5 ? 1 : 0));
+    return neg ? -cents : cents;
+  }
+
+  function formatCents(cents) {
+    const neg = cents < 0n;
+    const abs = neg ? -cents : cents;
+    const y = abs / 100n;
+    const f = String(abs % 100n).padStart(2, "0");
+    return (neg ? "-" : "") + y.toString() + "." + f;
+  }
+
+  function parseQtyTimesPriceCents(qtyStr, priceStr) {
+    const q = String(qtyStr || "").trim().replace(/[,，\s]/g, "");
+    const p = String(priceStr || "").trim().replace(/[,，￥¥\s]/g, "");
+    if (!/^\d+(?:\.\d+)?$/.test(q) || !/^\d+(?:\.\d+)?$/.test(p)) return null;
+    const [qInt, qDec = ""] = q.split(".");
+    const [pInt, pDec = ""] = p.split(".");
+    const scale = BigInt(qDec.length + pDec.length);
+    const qBig = BigInt(qInt + qDec);
+    const pBig = BigInt(pInt + pDec);
+    const raw = qBig * pBig;
+    if (scale === 0n) return raw * 100n;
+    if (scale === 1n) return raw * 10n;
+    if (scale === 2n) return raw;
+    const div = 10n ** (scale - 2n);
+    const half = div / 2n;
+    return (raw + half) / div;
+  }
+
+  function centsToRmbUpper(totalFen) {
+    if (totalFen < 0n) throw new Error("金额不能为负");
+    if (totalFen === 0n) return "零元整";
+    const yuanPart = totalFen / 100n;
+    const jiao = Number((totalFen % 100n) / 10n);
+    const fen = Number(totalFen % 10n);
+    const out = [];
+
+    if (yuanPart > 0n) {
+      let yuanStr = yuanPart.toString();
+      const groups = [];
+      while (yuanStr.length > 0) {
+        groups.push(yuanStr.slice(-4));
+        yuanStr = yuanStr.slice(0, -4);
+      }
+      let zeroPending = false;
+      for (let gIdx = groups.length - 1; gIdx >= 0; gIdx--) {
+        const grp = groups[gIdx];
+        if (Number(grp) === 0) {
+          if (out.length > 0) zeroPending = true;
+          continue;
+        }
+        let innerZero = zeroPending;
+        for (let i = 0; i < grp.length; i++) {
+          const d = Number(grp[i]);
+          const unitPos = grp.length - i - 1;
+          if (d === 0) {
+            innerZero = true;
+          } else {
+            if (innerZero && out.length > 0 && out[out.length - 1] !== "零") {
+              out.push("零");
+            }
+            innerZero = false;
+            out.push(DIGITS[d] + RADICES[unitPos]);
+          }
+        }
+        out.push(BIG_UNITS[gIdx]);
+        zeroPending = Number(grp[grp.length - 1]) === 0;
+      }
+      out.push("元");
+    }
+
+    if (jiao === 0 && fen === 0) {
+      out.push("整");
+    } else {
+      if (yuanPart > 0n && jiao === 0) out.push("零");
+      if (jiao > 0) out.push(DIGITS[jiao] + "角");
+      if (fen > 0) out.push(DIGITS[fen] + "分");
+      else out.push("整");
+    }
+    return out.join("");
+  }
+
+  function normUpper(s) {
+    return (s || "").replace(/\s+/g, "").replace(/人民币/g, "").replace(/圆/g, "元").replace(/正/g, "整");
+  }
+
+  function upperMatches(expected, declared) {
+    const a = normUpper(expected);
+    const b = normUpper(declared);
+    if (!b) return false;
+    if (a === b) return true;
+    if (a.endsWith("角整") && a.slice(0, -1) === b) return true;
+    return false;
+  }
+
+  function addItemRow(item = { name: "", qty: "", unit_price: "", subtotal: "" }) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input type="text" class="it-name" placeholder="例如：核心设备" /></td>
+      <td><input type="text" class="it-qty" placeholder="1" /></td>
+      <td><input type="text" class="it-price" placeholder="50000" /></td>
+      <td><input type="text" class="it-sub" placeholder="50000" /></td>
+      <td><button type="button" class="sm btn-del-row">删除</button></td>
+    `;
+    tr.querySelector(".it-name").value = item.name || "";
+    tr.querySelector(".it-qty").value = item.qty || "";
+    tr.querySelector(".it-price").value = item.unit_price || "";
+    tr.querySelector(".it-sub").value = item.subtotal || "";
+    tr.querySelector(".btn-del-row").addEventListener("click", () => tr.remove());
+    document.getElementById("items-body").appendChild(tr);
+  }
+
+  function renderChecklist() {
+    const box = document.getElementById("checklist-box");
+    box.innerHTML = "";
+    CHECKLIST_ITEMS.forEach((text, i) => {
+      const label = document.createElement("label");
+      label.className = "check-item";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "chk-formal";
+      cb.dataset.idx = String(i);
+      cb.addEventListener("change", updateChecklistProgress);
+      const span = document.createElement("span");
+      span.textContent = text;
+      label.appendChild(cb);
+      label.appendChild(span);
+      box.appendChild(label);
+    });
+    updateChecklistProgress();
+  }
+
+  function updateChecklistProgress() {
+    const all = document.querySelectorAll(".chk-formal");
+    const checked = document.querySelectorAll(".chk-formal:checked").length;
+    document.getElementById("checklist-progress").textContent = `已确认 ${checked} / ${all.length} 项`;
+  }
+
+  function extractAnchors(line) {
+    const anchors = [];
+    const numMatches = line.match(/\d+(?:\.\d+)?(?:日历天|天|年|个月|%|万元|元|级)/g) || [];
+    const certMatches = line.match(/ISO\s*\d+|CMA|CNAS|3C|等保[二三四]级/gi) || [];
+    anchors.push(...numMatches, ...certMatches);
+    ["基本户", "授权", "社保", "纳税", "审计", "业绩", "发票", "质保", "交货", "原件", "盖章", "密封", "响应"].forEach((kw) => {
+      if (line.includes(kw)) anchors.push(kw);
+    });
+    return [...new Set(anchors)];
+  }
+
+  let lastFindings = [];
+
+  function runChecks() {
+    const findings = [];
+    const rows = [...document.querySelectorAll("#items-body tr")];
+    let sumCents = 0n;
+    let hasItems = false;
+
+    rows.forEach((tr, idx) => {
+      const name = tr.querySelector(".it-name").value.trim() || `第${idx + 1}项`;
+      const qtyRaw = tr.querySelector(".it-qty").value.trim();
+      const priceRaw = tr.querySelector(".it-price").value.trim();
+      const subRaw = tr.querySelector(".it-sub").value.trim();
+      if (!qtyRaw && !priceRaw && !subRaw) return;
+      hasItems = true;
+      const expectedSub = parseQtyTimesPriceCents(qtyRaw, priceRaw);
+      const declaredSub = parseCents(subRaw);
+      if (expectedSub === null || declaredSub === null) {
+        findings.push({
+          category: "报价算术",
+          severity: "warn",
+          title: `${name} 报价数字不完整或格式异常`,
+          detail: "请检查该行数量、单价和小计是否为有效数字。",
+          fix: "补齐并核正该行数值后重试。"
+        });
+        if (declaredSub !== null) sumCents += declaredSub;
+        return;
+      }
+      const diff = expectedSub > declaredSub ? expectedSub - declaredSub : declaredSub - expectedSub;
+      if (diff > 1n) {
+        findings.push({
+          category: "报价算术",
+          severity: "fatal",
+          title: `${name} 单价×数量≠小计`,
+          detail: `${qtyRaw} × ${priceRaw} 应为 ${formatCents(expectedSub)} 元，但填写小计为 ${formatCents(declaredSub)} 元。`,
+          fix: `将 ${name} 小计修正为 ${formatCents(expectedSub)} 元并重算总价。`
+        });
+      }
+      sumCents += declaredSub;
+    });
+
+    const totalLower = parseCents(document.getElementById("total-lower").value);
+    const totalUpper = document.getElementById("total-upper").value.trim();
+    const maxLimit = parseCents(document.getElementById("max-limit").value);
+
+    if (totalLower === null) {
+      findings.push({
+        category: "报价算术",
+        severity: "warn",
+        title: "尚未填写总报价（小写）",
+        detail: "无法校验分项合计与人民币大小写一致性。",
+        fix: "填入开标一览表总报价小写数值。"
+      });
+    } else if (totalLower < 0n) {
+      findings.push({
+        category: "报价算术",
+        severity: "fatal",
+        title: "总报价为负数",
+        detail: `当前总报价为 ${formatCents(totalLower)} 元。`,
+        fix: "检查报价表正负号与公式。"
+      });
+    } else {
+      if (hasItems) {
+        const sumDiff = sumCents > totalLower ? sumCents - totalLower : totalLower - sumCents;
+        if (sumDiff > 1n) {
+          findings.push({
+            category: "报价算术",
+            severity: "fatal",
+            title: "分项小计之和≠总报价（小写）",
+            detail: `分项累加为 ${formatCents(sumCents)} 元，但总报价小写填写为 ${formatCents(totalLower)} 元。`,
+            fix: "核对分项合计公式与开标一览表总价。"
+          });
+        } else {
+          findings.push({
+            category: "报价算术",
+            severity: "pass",
+            title: "分项算术加和一致",
+            detail: `分项累加与总报价 ${formatCents(totalLower)} 元核验通过。`,
+            fix: "无需修改。"
+          });
+        }
+      }
+
+      const expUpper = centsToRmbUpper(totalLower);
+      if (!totalUpper) {
+        findings.push({
+          category: "大小写一致性",
+          severity: "warn",
+          title: "未填写总报价大写",
+          detail: `对应标准人民币大写为「${expUpper}」，尚未粘贴标书大写全文比对。`,
+          fix: `粘贴标书大写全文核对（标准写法：${expUpper}）。`
+        });
+      } else if (!upperMatches(expUpper, totalUpper)) {
+        findings.push({
+          category: "大小写一致性",
+          severity: "fatal",
+          title: "总报价大小写不一致",
+          detail: `小写 ${formatCents(totalLower)} 元对应标准大写为「${expUpper}」，但填写为「${totalUpper}」。`,
+          fix: `将投标总价大写修正为「${expUpper}」。`
+        });
+      } else {
+        findings.push({
+          category: "大小写一致性",
+          severity: "pass",
+          title: "总报价大小写一致",
+          detail: `大写「${totalUpper}」与小写 ${formatCents(totalLower)} 元匹配通过。`,
+          fix: "无需修改。"
+        });
+      }
+
+      if (maxLimit !== null && maxLimit > 0n) {
+        if (totalLower > maxLimit) {
+          findings.push({
+            category: "最高限价",
+            severity: "fatal",
+            title: "投标总价超出最高投标限价",
+            detail: `当前总报价 ${formatCents(totalLower)} 元 > 最高限价 ${formatCents(maxLimit)} 元，属于高危废标项。`,
+            fix: "核减报价确保严格 ≤ 最高投标限价。"
+          });
+        } else if (totalLower * 100n < maxLimit * 70n) {
+          const pct = Number((totalLower * 1000n) / maxLimit) / 10;
+          findings.push({
+            category: "最高限价",
+            severity: "warn",
+            title: "报价低于最高限价 70%，需防低价废标质疑",
+            detail: `当前报价占最高限价 ${pct.toFixed(1)}%，评审可能要求书面成本澄清。`,
+            fix: "提前备妥成本构成测算与履约保障说明。"
+          });
+        } else {
+          const pct = Number((totalLower * 1000n) / maxLimit) / 10;
+          findings.push({
+            category: "最高限价",
+            severity: "pass",
+            title: "未超最高投标限价",
+            detail: `当前报价占最高限价 ${pct.toFixed(1)}%，处于安全区间。`,
+            fix: "保持当前报价。"
+          });
+        }
+      }
+    }
+
+    const tenderText = document.getElementById("tender-text").value;
+    const bidText = document.getElementById("bid-text").value;
+    const projectCode = document.getElementById("project-code").value.trim();
+    const priorKeywords = document.getElementById("prior-keywords").value.split(/[,，\n]+/).map(s => s.trim()).filter(Boolean);
+
+    const mandatoryLines = tenderText.split(/\r?\n/).map(s => s.trim()).filter(ln => ln && ["★", "▲", "废标", "无效投标", "必须", "一票否决"].some(m => ln.includes(m)));
+    if (mandatoryLines.length > 0 && !bidText.trim()) {
+      findings.push({
+        category: "实质性条款",
+        severity: "warn",
+        title: `识别到 ${mandatoryLines.length} 条关键/★条款，尚未粘贴投标响应正文`,
+        detail: "缺少投标响应片段，无法比对锚点命中与负偏离风险。",
+        fix: "粘贴偏离表或关键响应段落后重新核验。"
+      });
+    } else if (mandatoryLines.length > 0) {
+      mandatoryLines.forEach((req, idx) => {
+        const anchors = extractAnchors(req);
+        const missing = anchors.filter(a => !bidText.toLowerCase().includes(a.toLowerCase()));
+        if (missing.length > 0) {
+          findings.push({
+            category: "实质性条款",
+            severity: "warn",
+            title: `第 ${idx + 1} 条关键/★要求疑似响应锚点缺失`,
+            detail: `招标条款「${req.slice(0, 48)}…」中的关键锚点 [${missing.join("、")}] 未在响应正文中直接命中。`,
+            fix: "核对偏离表是否写明“无偏离/完全响应”，并补齐对应天数或证照名称。"
+          });
+        }
+      });
+    }
+
+    if (bidText.trim()) {
+      const phHits = [];
+      PLACEHOLDERS.forEach(rx => {
+        const m = bidText.match(rx);
+        if (m) m.forEach(x => { if (!phHits.includes(x)) phHits.push(x); });
+      });
+      if (phHits.length > 0) {
+        findings.push({
+          category: "占位符残留",
+          severity: "fatal",
+          title: "检测到未替换的模板占位符",
+          detail: `发现疑似未替换字符：${phHits.slice(0, 8).join("、")}`,
+          fix: "全篇搜索并替换为正式项目与企业信息。"
+        });
+      } else {
+        findings.push({
+          category: "占位符残留",
+          severity: "pass",
+          title: "未发现明显模板占位符",
+          detail: "未检出 XXX / 待填 / TODO / 202X 等常见未替换字符。",
+          fix: "无需修改。"
+        });
+      }
+
+      const negHits = NEGATIVE_WORDS.filter(w => bidText.includes(w));
+      if (negHits.length > 0) {
+        findings.push({
+          category: "负偏离风险",
+          severity: "fatal",
+          title: "正文出现疑似负偏离或模糊承诺用语",
+          detail: `检测到敏感词：${negHits.join("、")}`,
+          fix: "核实是否误对实质性条款作出负偏离；若可满足请明确表述为“完全响应”。"
+        });
+      }
+
+      const badTerms = priorKeywords.filter(k => bidText.includes(k));
+      if (badTerms.length > 0) {
+        findings.push({
+          category: "串标/旧项目残留",
+          severity: "fatal",
+          title: "检测到历史项目/其他投标方残留词",
+          detail: `正文中出现排除词：${badTerms.join("、")}，极易导致直接废标或串标质疑。`,
+          fix: "全篇 Ctrl+F 清除历史项目名、旧招标编号与历史客户名。"
+        });
+      }
+
+      if (projectCode) {
+        const codes = [...new Set(bidText.match(/\b[A-Z]{2,8}-20\d{2}-[A-Z0-9-]{2,}\b/g) || [])];
+        const unexpected = codes.filter(c => c !== projectCode);
+        if (unexpected.length > 0) {
+          findings.push({
+            category: "项目编号核验",
+            severity: "fatal",
+            title: "正文中出现与当前项目不一致的编号",
+            detail: `当前编号为 ${projectCode}，但正文出现其他编号：${unexpected.join("、")}`,
+            fix: "核实是否为复制历史标书遗留并立即修正。"
+          });
+        }
+      }
+    }
+
+    const unchecked = CHECKLIST_ITEMS.length - document.querySelectorAll(".chk-formal:checked").length;
+    if (unchecked > 0) {
+      findings.push({
+        category: "签章与形式清单",
+        severity: "warn",
+        title: `尚有 ${unchecked} 项签章/保证金/密封人工核对未勾选`,
+        detail: "交标前必须逐项确认基本户保证金、授权书有效期及 CA 加密回执。",
+        fix: "逐条核对第 3 区清单并全部勾选。"
+      });
+    } else {
+      findings.push({
+        category: "签章与形式清单",
+        severity: "pass",
+        title: "10 项签章与形式清单已全部确认",
+        detail: "保证金、授权签章与密封上传回执已完成人工复核。",
+        fix: "可以准备交标。"
+      });
+    }
+
+    lastFindings = findings;
+    renderFindings(findings);
+  }
+
+  function renderFindings(findings) {
+    const fatalCount = findings.filter(f => f.severity === "fatal").length;
+    const warnCount = findings.filter(f => f.severity === "warn").length;
+    const passCount = findings.filter(f => f.severity === "pass").length;
+
+    const badge = document.getElementById("risk-badge");
+    badge.className = "risk-badge " + (fatalCount > 0 ? "risk-fatal" : warnCount > 0 ? "risk-warn" : "risk-pass");
+    badge.textContent = fatalCount > 0
+      ? "高危废标风险（禁止直接交标）"
+      : warnCount > 0
+      ? "中度风险（请逐项复核后再交标）"
+      : "基础核验通过（可准备交标）";
+
+    document.getElementById("risk-counts").textContent = `高危废标项：${fatalCount} | 风险提示：${warnCount} | 已通过：${passCount}`;
+
+    const list = document.getElementById("findings-list");
+    list.innerHTML = "";
+    findings.forEach(f => {
+      const div = document.createElement("div");
+      div.className = `finding ${f.severity}`;
+      const label = f.severity === "fatal" ? "高危废标" : f.severity === "warn" ? "待复核" : "通过";
+      div.innerHTML = `
+        <div class="finding-head">
+          <span>[${label}] ${escapeHtml(f.title)}</span>
+          <span class="finding-tag">${escapeHtml(f.category)}</span>
+        </div>
+        <div class="finding-detail">${escapeHtml(f.detail)}</div>
+        <div class="finding-fix">处置建议：${escapeHtml(f.fix)}</div>
+      `;
+      list.appendChild(div);
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+    }[ch]));
+  }
+
+  function loadSample() {
+    document.getElementById("items-body").innerHTML = "";
+    addItemRow({ name: "核心设备", qty: "2", unit_price: "50000", subtotal: "99000" });
+    addItemRow({ name: "实施调试", qty: "1", unit_price: "28500.50", subtotal: "28500.50" });
+    document.getElementById("total-lower").value = "128500.50";
+    document.getElementById("total-upper").value = "壹拾贰万捌仟伍佰元整";
+    document.getElementById("max-limit").value = "120000";
+    document.getElementById("project-code").value = "ZFCG-2026-089";
+    document.getElementById("prior-keywords").value = "旧项目X, 历史投标客户A";
+    document.getElementById("tender-text").value = "★投标有效期不少于90日历天。\n★必须提供ISO9001认证及基本户开户证明。";
+    document.getElementById("bid-text").value = "投标单位：XXX（示例文本），当前暂缺ISO9001原件，引用旧项目X（编号 ZFCG-2025-001）条款。";
+    document.querySelectorAll(".chk-formal").forEach((cb, i) => { cb.checked = i < 7; });
+    updateChecklistProgress();
+    runChecks();
+  }
+
+  function clearAll() {
+    document.getElementById("items-body").innerHTML = "";
+    addItemRow();
+    ["total-lower", "total-upper", "max-limit", "project-code", "prior-keywords", "tender-text", "bid-text"].forEach(id => {
+      document.getElementById(id).value = "";
+    });
+    document.querySelectorAll(".chk-formal").forEach(cb => { cb.checked = false; });
+    updateChecklistProgress();
+    lastFindings = [];
+    document.getElementById("risk-badge").className = "risk-badge risk-warn";
+    document.getElementById("risk-badge").textContent = "等待核验";
+    document.getElementById("risk-counts").textContent = "高危废标项：0 | 风险提示：0 | 已通过：0";
+    document.getElementById("findings-list").innerHTML = '<p class="muted">已清空输入，填入数据后点击“立即执行废标排雷核验”。</p>';
+  }
+
+  document.getElementById("btn-add-row").addEventListener("click", () => addItemRow());
+  document.getElementById("btn-run").addEventListener("click", runChecks);
+  document.getElementById("btn-sample").addEventListener("click", loadSample);
+  document.getElementById("btn-clear").addEventListener("click", clearAll);
+  document.getElementById("btn-gen-upper").addEventListener("click", () => {
+    const cents = parseCents(document.getElementById("total-lower").value);
+    if (cents === null || cents < 0n) {
+      alert("请先输入有效且非负的总报价（小写）");
+      return;
+    }
+    document.getElementById("total-upper").value = centsToRmbUpper(cents);
+  });
+  document.getElementById("btn-copy").addEventListener("click", async () => {
+    if (!lastFindings.length) runChecks();
+    const lines = [
+      `【招投标交标前废标排雷核验单】`,
+      `判定：${document.getElementById("risk-badge").textContent}`,
+      document.getElementById("risk-counts").textContent,
+      ""
+    ];
+    lastFindings.forEach((f, i) => {
+      lines.push(`${i + 1}. [${f.severity.toUpperCase()}] ${f.title} (${f.category})`);
+      lines.push(`   详情：${f.detail}`);
+      lines.push(`   建议：${f.fix}`);
+    });
+    const text = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("已复制排雷核验结果文本到剪贴板");
+    } catch (_) {
+      prompt("请复制以下核验单内容：", text);
+    }
+  });
+
+  renderChecklist();
+  addItemRow();
+})();
+</script>
+</body>
+</html>
