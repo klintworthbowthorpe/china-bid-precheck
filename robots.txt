@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://klintworthbowthorpe.github.io/china-bid-precheck/sitemap.xml
